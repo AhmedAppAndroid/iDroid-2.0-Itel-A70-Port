@@ -1,0 +1,46 @@
+name: Inspect iDroid iKernel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip binutils file
+
+      - name: Extract iDroid
+        run: |
+          mkdir source
+          unzip -q iDroid-v0.3.zip -d source
+          find source -name libikernel.so
+
+      - name: Analyze iKernel
+        run: |
+          LIB=$(find source -name libikernel.so -print -quit)
+          test -n "$LIB"
+          mkdir report
+
+          file "$LIB" > report/ikernel-report.txt
+          readelf -h "$LIB" >> report/ikernel-report.txt
+          readelf -d "$LIB" >> report/ikernel-report.txt 2>&1 || true
+          nm -D "$LIB" >> report/ikernel-report.txt 2>&1 || true
+          strings "$LIB" | grep -Ei \
+            'darwin|ios|kernel|boot|mach|firmware|guest|virtual|android' \
+            >> report/ikernel-report.txt || true
+
+      - name: Upload analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-iKernel-Report
+          path: report/
+          
