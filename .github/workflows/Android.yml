@@ -1,51 +1,64 @@
 
-name: Extract iDroid v0.3
+name: Integrate iDroid Components
 
 on:
   workflow_dispatch:
 
 jobs:
-  extract:
+  integrate:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Find and extract ZIP
-        shell: bash
+      - name: Extract Android project
         run: |
-          ZIP=$(find . -type f -iname "iDroid-v0.3.zip" \
-            -not -path "./.git/*" -print -quit)
+          mkdir -p project idroid-source
 
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: iDroid-v0.3.zip is not in your GitHub repository."
-            echo "Upload it to the repository root and commit it."
+          unzip -o iDroid-2.0-Android-Project.zip -d project
+          unzip -o iDroid-v0.3.zip -d idroid-source
+
+      - name: Locate source folders
+        run: |
+          LIB_DIR=$(find idroid-source -type d \
+            -path '*/lib/arm64-v8a' -print -quit)
+
+          ASSET_DIR=$(find idroid-source -type d \
+            -path '*/assets' -print -quit)
+
+          if [ -z "$LIB_DIR" ] || [ -z "$ASSET_DIR" ]; then
+            echo "iDroid source folders missing"
             exit 1
           fi
 
-          mkdir extracted ios-components
-          unzip -o "$ZIP" -d extracted
+          echo "LIB_DIR=$LIB_DIR" >> "$GITHUB_ENV"
+          echo "ASSET_DIR=$ASSET_DIR" >> "$GITHUB_ENV"
 
-      - name: Copy iDroid components
-        shell: bash
+      - name: Integrate native libraries and assets
         run: |
-          find extracted -type d \
-            \( -name "iDroidAudio.driver" \
-            -o -name "reims-graphics.bundle" \) \
-            -exec cp -a --parents {} ios-components/ \;
+          APP_DIR=$(find project -type f \
+            -name AndroidManifest.xml \
+            -path '*/src/main/*' \
+            -print -quit | xargs dirname)
 
-          find extracted -type f \
-            \( -name "idroid-dns" \
-            -o -name "idroid-installd" \
-            -o -name "*.so" \) \
-            -exec cp --parents {} ios-components/ \;
+          if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
+            echo "Android app module not found"
+            exit 1
+          fi
 
-          echo "Copied components:"
-          find ios-components -type f
+          mkdir -p "$APP_DIR/jniLibs/arm64-v8a"
+          mkdir -p "$APP_DIR/assets/idroid"
 
-      - name: Upload components
+          cp "$LIB_DIR"/*.so "$APP_DIR/jniLibs/arm64-v8a/"
+          cp -a "$ASSET_DIR/." "$APP_DIR/assets/idroid/"
+
+          echo "Integrated files:"
+          find "$APP_DIR" -type f
+
+      - name: Upload integrated project
         uses: actions/upload-artifact@v4
         with:
-          name: iDroid-v0.3-Components
-          path: ios-components/
+          name: iDroid-Integrated-Android-Project
+          path: project/
           
