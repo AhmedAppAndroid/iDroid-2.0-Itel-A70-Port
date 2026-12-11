@@ -1,0 +1,53 @@
+
+name: Extract iDroid iOS Components
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract iDroid v0.3
+        run: |
+          mkdir -p extracted ios-components
+
+          unzip -o iDroid-v0.3.zip -d extracted
+
+      - name: Copy actual iOS components
+        run: |
+          SRC="extracted/iDroid-v0.3/assets"
+
+          mkdir -p ios-components/audio
+          mkdir -p ios-components/daemons
+          mkdir -p ios-components/gpu
+
+          cp -r "$SRC/audio/iDroidAudio.driver" \
+            ios-components/audio/
+
+          cp "$SRC/daemons/idroid-dns" \
+            ios-components/daemons/
+
+          cp "$SRC/daemons/idroid-installd" \
+            ios-components/daemons/
+
+          cp -r "$SRC/gpu/reims-graphics.bundle" \
+            ios-components/gpu/
+
+      - name: Copy Android ARM64 libraries
+        run: |
+          mkdir -p ios-components/android/arm64-v8a
+
+          cp extracted/iDroid-v0.3/lib/arm64-v8a/*.so \
+            ios-components/android/arm64-v8a/
+
+      - name: Upload extracted components
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-v0.3-Components
+          path: ios-components/
+          
