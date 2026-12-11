@@ -1,0 +1,36 @@
+name: iDroid Boot Flow Inspection
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          mkdir project
+          unzip -q iDroid-2.0-Android-Project.zip -d project
+
+      - name: Find boot-related code
+        run: |
+          mkdir report
+          grep -RniE \
+            'ikernel|--root|guest|boot|ProcessBuilder|Runtime.getRuntime|jniLibs' \
+            project --include='*.java' \
+            --include='*.kt' \
+            --include='*.xml' \
+            --include='*.gradle' \
+            > report/boot-flow.txt || true
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-Boot-Flow
+          path: report/
+          
