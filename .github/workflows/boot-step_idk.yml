@@ -1,0 +1,36 @@
+name: iDroid Boot Preparation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Scan iDroid ZIPs
+        run: |
+          mkdir -p report
+
+          for z in iDroid-v0.3.zip iDroid-2.0-Android-Project.zip; do
+            if [ -f "$z" ]; then
+              echo "===== $z =====" >> report/files.txt
+              unzip -Z1 "$z" >> report/files.txt
+            fi
+          done
+
+          grep -Ei \
+            'ipsw|dmg|rootfs|filesystem|kernelcache|dyld|systemversion|\.img$|\.apfs$' \
+            report/files.txt > report/guest-candidates.txt || true
+
+      - name: Upload scan report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-Guest-Scan
+          path: report/
+          
