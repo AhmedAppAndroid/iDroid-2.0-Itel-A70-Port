@@ -1,0 +1,101 @@
+name: Build iDroid 2.0 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Accept Android SDK licenses
+        run: sdkmanager --licenses
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract Android project
+        run: |
+          mkdir project
+
+          unzip -o iDroid-2.0-Android-Project.zip \
+            -d project
+
+          ROOT=$(find project -name settings.gradle \
+            -type f -print -quit)
+
+          if [ -z "$ROOT" ]; then
+            echo "settings.gradle not found"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$ROOT")" >> "$GITHUB_ENV"
+
+      - name: Extract iDroid source
+        run: |
+          mkdir idroid-source
+
+          unzip -o iDroid-v0.3.zip \
+            -d idroid-source
+
+          LIB=$(find idroid-source -type d \
+            -path '*/lib/arm64-v8a' -print -quit)
+
+          ASSETS=$(find idroid-source -type d \
+            -path '*/assets' -print -quit)
+
+          test -n "$LIB"
+          test -n "$ASSETS"
+
+          echo "LIB_DIR=$LIB" >> "$GITHUB_ENV"
+          echo "ASSET_DIR=$ASSETS" >> "$GITHUB_ENV"
+
+      - name: Integrate iDroid components
+        run: |
+          APP="$PROJECT_DIR/app/src/main"
+
+          test -d "$APP"
+
+          mkdir -p "$APP/jniLibs/arm64-v8a"
+          mkdir -p "$APP/assets/idroid"
+
+          cp "$LIB_DIR"/*.so \
+            "$APP/jniLibs/arm64-v8a/"
+
+          cp -a "$ASSET_DIR/." \
+            "$APP/assets/idroid/"
+
+          echo "Integrated native libraries:"
+          ls -lh "$APP/jniLibs/arm64-v8a"
+
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-2.0-Android-APK
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
