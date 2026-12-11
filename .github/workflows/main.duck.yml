@@ -1,0 +1,51 @@
+
+      - name: Build iKernel from source
+        run: |
+          set -e
+
+          KERNEL_DIR="$GITHUB_WORKSPACE/kernel"
+
+          if [ ! -d "$KERNEL_DIR" ]; then
+            echo "Kernel source directory not found."
+            exit 1
+          fi
+
+          echo "iKernel source files:"
+          find "$KERNEL_DIR" -maxdepth 1 -type f
+
+          echo "Checking build configuration..."
+          find "$GITHUB_WORKSPACE" -maxdepth 3 \
+            \( -name CMakeLists.txt -o -name Android.mk -o -name CMakePresets.json \) \
+            -print
+
+          echo "Checking source count..."
+          find "$KERNEL_DIR" -type f \
+            \( -name '*.cpp' -o -name '*.S' -o -name '*.h' \) \
+            | tee kernel-source-list.txt
+
+          echo "Source inspection complete."
+
+      - name: Check guest root requirements
+        run: |
+          mkdir -p diagnostics
+
+          cat > diagnostics/guest-requirements.txt <<'EOF'
+          iKernel guest requirements
+
+          Required:
+          - Compatible Darwin guest root
+          - Compatible guest executable
+          - Valid guest environment
+          - Supported GPU interface
+
+          Boot status: NOT YET VERIFIED
+          EOF
+
+      - name: Upload kernel source report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-kernel-source-report
+          path: |
+            kernel-source-list.txt
+            diagnostics/
+            
