@@ -1,51 +1,93 @@
+name: iDroid Build
 
-      - name: Build iKernel from source
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install tools
         run: |
-          set -e
+          sudo apt-get update
+          sudo apt-get install -y unzip file binutils
 
-          KERNEL_DIR="$GITHUB_WORKSPACE/kernel"
+      - name: Extract archives
+        run: |
+          mkdir -p extracted
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            mkdir -p "extracted/${f%.zip}"
+            unzip -oq "$f" -d "extracted/${f%.zip}" || true
+          done
 
-          if [ ! -d "$KERNEL_DIR" ]; then
-            echo "Kernel source directory not found."
+      - name: Inspect iKernel
+        run: |
+          mkdir -p diagnostics
+          IKERNEL=$(find . -name libikernel.so | head -1)
+
+          if [ -z "$IKERNEL" ]; then
+            echo "iKernel not found"
             exit 1
           fi
 
-          echo "iKernel source files:"
-          find "$KERNEL_DIR" -maxdepth 1 -type f
+          file "$IKERNEL" > diagnostics/ikernel-file.txt
 
-          echo "Checking build configuration..."
-          find "$GITHUB_WORKSPACE" -maxdepth 3 \
-            \( -name CMakeLists.txt -o -name Android.mk -o -name CMakePresets.json \) \
-            -print
+          readelf -h "$IKERNEL" \
+            > diagnostics/ikernel-header.txt || true
 
-          echo "Checking source count..."
-          find "$KERNEL_DIR" -type f \
-            \( -name '*.cpp' -o -name '*.S' -o -name '*.h' \) \
-            | tee kernel-source-list.txt
+          strings "$IKERNEL" |
+            grep -Ei 'usage|--root|--gpu|--guest-env|--log|Darwin' \
+            > diagnostics/ikernel-options.txt || true
 
-          echo "Source inspection complete."
-
-      - name: Check guest root requirements
+      - name: Inspect kernel source
         run: |
-          mkdir -p diagnostics
+          find . -type f \
+            \( -name '*.cpp' -o -name '*.h' -o -name '*.S' \) \
+            > diagnostics/kernel-source-list.txt
 
-          cat > diagnostics/guest-requirements.txt <<'EOF'
-          iKernel guest requirements
+          find . -type f \
+            \( -name CMakeLists.txt -o -name Android.mk \
+            -o -name CMakePresets.json \) \
+            > diagnostics/build-files.txt
 
-          Required:
-          - Compatible Darwin guest root
-          - Compatible guest executable
-          - Valid guest environment
-          - Supported GPU interface
+      - name: Check guest files
+        run: |
+          find . -type f \
+            \( -iname '*.ipsw' -o -iname '*.dmg' \
+            -o -iname '*.img' -o -iname '*.apfs' \) \
+            > diagnostics/guest-files.txt || true
 
-          Boot status: NOT YET VERIFIED
-          EOF
+      - name: Create report
+        run: |
+          {
+            echo "iDroid build diagnostics"
+            echo "iKernel inspected"
+            echo "Guest boot: NOT VERIFIED"
+            echo ""
+            echo "=== iKernel options ==="
+            cat diagnostics/ikernel-options.txt
+            echo ""
+            echo "=== Build files ==="
+            cat diagnostics/build-files.txt
+            echo ""
+            echo "=== Guest candidates ==="
+            cat diagnostics/guest-files.txt
+          } > diagnostics/report.txt
 
-      - name: Upload kernel source report
+      - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: iDroid-kernel-source-report
-          path: |
-            kernel-source-list.txt
-            diagnostics/
-            
+          name: iDroid-Diagnostics
+          path: diagnostics/
+          
