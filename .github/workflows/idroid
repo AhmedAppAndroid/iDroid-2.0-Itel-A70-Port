@@ -1,0 +1,105 @@
+
+name: iDroid Final Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  idroid:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip file binutils
+
+      - name: Locate ZIPs
+        run: |
+          PROJECT=$(find . -type f -iname '*Android-Project*.zip' -print -quit)
+          SOURCE=$(find . -type f -iname 'iDroid-v0.3.zip' -print -quit)
+
+          test -n "$PROJECT"
+          test -n "$SOURCE"
+
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "SOURCE=$SOURCE" >> "$GITHUB_ENV"
+
+      - name: Extract project
+        run: |
+          mkdir project runtime
+          unzip -oq "$PROJECT" -d project
+          unzip -oq "$SOURCE" -d runtime
+
+          SETTINGS=$(find project \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          test -n "$SETTINGS"
+
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Integrate ARM64 libraries
+        run: |
+          DEST="$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$DEST"
+
+          find runtime -type f -name '*.so' -exec cp -v {} "$DEST/" \;
+
+      - name: Integrate assets
+        run: |
+          DEST="$PROJECT_DIR/app/src/main/assets/idroid"
+          mkdir -p "$DEST"
+
+          ASSETS=$(find runtime -type d -name assets -print -quit)
+
+          if [ -n "$ASSETS" ]; then
+            cp -r "$ASSETS"/. "$DEST/"
+          fi
+
+      - name: Check guest filesystem
+        run: |
+          mkdir -p report
+
+          find runtime -type f | sort > report/files.txt
+
+          if find runtime -type f | grep -Eiq '\.(ipsw|dmg|img|apfs)$'; then
+            echo "Guest image candidate found. Compatibility unverified." > report/status.txt
+          else
+            echo "No iOS guest filesystem found." > report/status.txt
+          fi
+
+          IKERNEL=$(find runtime -name libikernel.so -print -quit)
+
+          if [ -n "$IKERNEL" ]; then
+            file "$IKERNEL" >> report/status.txt
+          else
+            echo "iKernel missing." >> report/status.txt
+          fi
+
+      - name: Build Android APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-Final-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload boot report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-Boot-Report
+          path: report/
+          
