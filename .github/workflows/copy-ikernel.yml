@@ -1,0 +1,68 @@
+name: Copy iDroid iKernel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copy-ikernel:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install inspection tools
+        run: sudo apt-get update && sudo apt-get install -y unzip file binutils
+
+      - name: Extract Android project
+        run: |
+          mkdir project
+          unzip -o iDroid-2.0-Android-Project.zip -d project
+
+          ROOT=$(find project -name settings.gradle \
+            -type f -print -quit)
+
+          test -n "$ROOT"
+          echo "PROJECT_DIR=$(dirname "$ROOT")" >> "$GITHUB_ENV"
+
+      - name: Extract iDroid v0.3
+        run: |
+          mkdir source
+          unzip -o iDroid-v0.3.zip -d source
+
+          LIB=$(find source -type f \
+            -name libikernel.so -print -quit)
+
+          test -n "$LIB"
+          echo "IKERNEL=$LIB" >> "$GITHUB_ENV"
+
+      - name: Copy iKernel
+        run: |
+          DEST="$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a"
+
+          mkdir -p "$DEST"
+          cp "$IKERNEL" "$DEST/libikernel.so"
+
+          echo "iKernel copied:"
+          ls -lh "$DEST/libikernel.so"
+
+      - name: Inspect iKernel
+        run: |
+          file "$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a/libikernel.so"
+
+          readelf -h \
+            "$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a/libikernel.so"
+
+          readelf -d \
+            "$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a/libikernel.so" \
+            || true
+
+      - name: Upload project
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-iKernel-ARM64
+          path: project/
+          
