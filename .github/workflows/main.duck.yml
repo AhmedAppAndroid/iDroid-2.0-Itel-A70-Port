@@ -1,93 +1,50 @@
-name: iDroid Build
+name: iDroid Source Inspection
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  inspect:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip file binutils
-
-      - name: Extract archives
-        run: |
-          mkdir -p extracted
-          for f in *.zip; do
-            [ -f "$f" ] || continue
-            mkdir -p "extracted/${f%.zip}"
-            unzip -oq "$f" -d "extracted/${f%.zip}" || true
-          done
-
-      - name: Inspect iKernel
+      - name: Inspect build configuration
         run: |
           mkdir -p diagnostics
-          IKERNEL=$(find . -name libikernel.so | head -1)
 
-          if [ -z "$IKERNEL" ]; then
-            echo "iKernel not found"
-            exit 1
-          fi
-
-          file "$IKERNEL" > diagnostics/ikernel-file.txt
-
-          readelf -h "$IKERNEL" \
-            > diagnostics/ikernel-header.txt || true
-
-          strings "$IKERNEL" |
-            grep -Ei 'usage|--root|--gpu|--guest-env|--log|Darwin' \
-            > diagnostics/ikernel-options.txt || true
-
-      - name: Inspect kernel source
-        run: |
-          find . -type f \
-            \( -name '*.cpp' -o -name '*.h' -o -name '*.S' \) \
-            > diagnostics/kernel-source-list.txt
-
-          find . -type f \
-            \( -name CMakeLists.txt -o -name Android.mk \
-            -o -name CMakePresets.json \) \
+          find . -type f \( \
+            -name 'CMakeLists.txt' -o \
+            -name 'Android.mk' -o \
+            -name 'Application.mk' -o \
+            -name 'Makefile' -o \
+            -name 'meson.build' -o \
+            -name 'build.gradle' -o \
+            -name 'build.gradle.kts' -o \
+            -name 'README*' \
+          \) -not -path './.git/*' \
             > diagnostics/build-files.txt
 
-      - name: Check guest files
-        run: |
-          find . -type f \
-            \( -iname '*.ipsw' -o -iname '*.dmg' \
-            -o -iname '*.img' -o -iname '*.apfs' \) \
-            > diagnostics/guest-files.txt || true
+          find kernel -maxdepth 2 -type f \
+            \( -name '*.cpp' -o -name '*.h' -o -name '*.S' \) \
+            2>/dev/null \
+            > diagnostics/kernel-files.txt
 
-      - name: Create report
-        run: |
           {
-            echo "iDroid build diagnostics"
-            echo "iKernel inspected"
-            echo "Guest boot: NOT VERIFIED"
-            echo ""
-            echo "=== iKernel options ==="
-            cat diagnostics/ikernel-options.txt
-            echo ""
-            echo "=== Build files ==="
+            echo "=== BUILD CONFIGURATION ==="
             cat diagnostics/build-files.txt
             echo ""
-            echo "=== Guest candidates ==="
-            cat diagnostics/guest-files.txt
+            echo "=== KERNEL FILES ==="
+            cat diagnostics/kernel-files.txt
           } > diagnostics/report.txt
 
-      - name: Upload diagnostics
+      - name: Upload report
         uses: actions/upload-artifact@v4
         with:
-          name: iDroid-Diagnostics
+          name: iDroid-Source-Report
           path: diagnostics/
-          
