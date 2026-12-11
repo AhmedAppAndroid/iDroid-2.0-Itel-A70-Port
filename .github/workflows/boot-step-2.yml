@@ -1,4 +1,4 @@
-name: iDroid Boot Flow Inspection
+name: iDroid Project Structure
 
 on:
   workflow_dispatch:
@@ -17,20 +17,14 @@ jobs:
           mkdir project
           unzip -q iDroid-2.0-Android-Project.zip -d project
 
-      - name: Find boot-related code
+      - name: List all project files
         run: |
           mkdir report
-          grep -RniE \
-            'ikernel|--root|guest|boot|ProcessBuilder|Runtime.getRuntime|jniLibs' \
-            project --include='*.java' \
-            --include='*.kt' \
-            --include='*.xml' \
-            --include='*.gradle' \
-            > report/boot-flow.txt || true
+          find project -type f | sort > report/all-files.txt
 
       - name: Upload report
         uses: actions/upload-artifact@v4
         with:
-          name: iDroid-Boot-Flow
-          path: report/
+          name: iDroid-Project-Files
+          path: report/all-files.txt
           
