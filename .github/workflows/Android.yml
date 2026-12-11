@@ -1,5 +1,5 @@
 
-name: Extract iDroid iOS Components
+name: Extract iDroid v0.3
 
 on:
   workflow_dispatch:
@@ -9,43 +9,41 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract iDroid v0.3
+      - name: Find and extract ZIP
+        shell: bash
         run: |
-          mkdir -p extracted ios-components
+          ZIP=$(find . -type f -iname "iDroid-v0.3.zip" \
+            -not -path "./.git/*" -print -quit)
 
-          unzip -o iDroid-v0.3.zip -d extracted
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: iDroid-v0.3.zip is not in your GitHub repository."
+            echo "Upload it to the repository root and commit it."
+            exit 1
+          fi
 
-      - name: Copy actual iOS components
+          mkdir extracted ios-components
+          unzip -o "$ZIP" -d extracted
+
+      - name: Copy iDroid components
+        shell: bash
         run: |
-          SRC="extracted/iDroid-v0.3/assets"
+          find extracted -type d \
+            \( -name "iDroidAudio.driver" \
+            -o -name "reims-graphics.bundle" \) \
+            -exec cp -a --parents {} ios-components/ \;
 
-          mkdir -p ios-components/audio
-          mkdir -p ios-components/daemons
-          mkdir -p ios-components/gpu
+          find extracted -type f \
+            \( -name "idroid-dns" \
+            -o -name "idroid-installd" \
+            -o -name "*.so" \) \
+            -exec cp --parents {} ios-components/ \;
 
-          cp -r "$SRC/audio/iDroidAudio.driver" \
-            ios-components/audio/
+          echo "Copied components:"
+          find ios-components -type f
 
-          cp "$SRC/daemons/idroid-dns" \
-            ios-components/daemons/
-
-          cp "$SRC/daemons/idroid-installd" \
-            ios-components/daemons/
-
-          cp -r "$SRC/gpu/reims-graphics.bundle" \
-            ios-components/gpu/
-
-      - name: Copy Android ARM64 libraries
-        run: |
-          mkdir -p ios-components/android/arm64-v8a
-
-          cp extracted/iDroid-v0.3/lib/arm64-v8a/*.so \
-            ios-components/android/arm64-v8a/
-
-      - name: Upload extracted components
+      - name: Upload components
         uses: actions/upload-artifact@v4
         with:
           name: iDroid-v0.3-Components
