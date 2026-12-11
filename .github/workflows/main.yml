@@ -1,164 +1,53 @@
 
-name: iDroid 2.0 - Itel A70 APK
+name: Extract iDroid iOS Components
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
 
 jobs:
-  build:
+  extract:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Create Android Project
-        shell: bash
+      - name: Extract iDroid v0.3
         run: |
-          mkdir -p app/src/main/java/com/ahmed/idroid
+          mkdir -p extracted ios-components
 
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "iDroid 2.0"
-          include(":app")
-          EOF
+          unzip -o iDroid-v0.3.zip -d extracted
 
-          cat > build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-          }
-          EOF
+      - name: Copy actual iOS components
+        run: |
+          SRC="extracted/iDroid-v0.3/assets"
 
-          cat > gradle.properties <<'EOF'
-          android.useAndroidX=true
-          org.gradle.jvmargs=-Xmx2048m
-          EOF
+          mkdir -p ios-components/audio
+          mkdir -p ios-components/daemons
+          mkdir -p ios-components/gpu
 
-          cat > app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-          }
+          cp -r "$SRC/audio/iDroidAudio.driver" \
+            ios-components/audio/
 
-          android {
-              namespace 'com.ahmed.idroid'
-              compileSdk 35
+          cp "$SRC/daemons/idroid-dns" \
+            ios-components/daemons/
 
-              defaultConfig {
-                  applicationId 'com.ahmed.idroid'
-                  minSdk 23
-                  targetSdk 35
-                  versionCode 2
-                  versionName '2.0'
-              }
+          cp "$SRC/daemons/idroid-installd" \
+            ios-components/daemons/
 
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-          EOF
+          cp -r "$SRC/gpu/reims-graphics.bundle" \
+            ios-components/gpu/
 
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application
-                  android:label="iDroid 2.0"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
+      - name: Copy Android ARM64 libraries
+        run: |
+          mkdir -p ios-components/android/arm64-v8a
 
-          cat > app/src/main/java/com/ahmed/idroid/MainActivity.java <<'EOF'
-          package com.ahmed.idroid;
+          cp extracted/iDroid-v0.3/lib/arm64-v8a/*.so \
+            ios-components/android/arm64-v8a/
 
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.graphics.Color;
-          import android.view.Gravity;
-          import android.widget.LinearLayout;
-          import android.widget.TextView;
-
-          public class MainActivity extends Activity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-
-                  LinearLayout layout = new LinearLayout(this);
-                  layout.setOrientation(LinearLayout.VERTICAL);
-                  layout.setGravity(Gravity.CENTER);
-                  layout.setPadding(24, 24, 24, 24);
-                  layout.setBackgroundColor(Color.rgb(240, 245, 255));
-
-                  TextView title = new TextView(this);
-                  title.setText("iDroid 2.0");
-                  title.setTextSize(34);
-                  title.setTextColor(Color.rgb(30, 90, 200));
-                  title.setGravity(Gravity.CENTER);
-
-                  TextView info = new TextView(this);
-                  info.setText("Welcome to iDroid\\nAndroid Edition");
-                  info.setTextSize(18);
-                  info.setTextColor(Color.DKGRAY);
-                  info.setGravity(Gravity.CENTER);
-
-                  layout.addView(title);
-                  layout.addView(info);
-                  setContentView(layout);
-              }
-          }
-          EOF
-
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
-
-      - name: Verify APK
-        run: test -f app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload APK
+      - name: Upload extracted components
         uses: actions/upload-artifact@v4
         with:
-          name: iDroid-2.0-Itel-A70
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: iDroid-v0.3-Components
+          path: ios-components/
           
