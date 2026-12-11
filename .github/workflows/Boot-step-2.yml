@@ -1,0 +1,87 @@
+
+name: iDroid iKernel Diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract iDroid
+        run: |
+          mkdir extracted
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            mkdir -p "extracted/${f%.zip}"
+            unzip -oq "$f" -d "extracted/${f%.zip}" || true
+          done
+
+      - name: Find iKernel
+        run: |
+          find extracted -name libikernel.so \
+            -exec cp {} ./libikernel.so \;
+          test -f libikernel.so
+
+      - name: Inspect iKernel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils
+          mkdir diagnostics
+
+          file libikernel.so \
+            > diagnostics/ikernel-file.txt
+
+          readelf -h libikernel.so \
+            > diagnostics/ikernel-header.txt || true
+
+          strings libikernel.so |
+            grep -Ei \
+            'usage|--root|--log|--gpu|guest|Darwin|kernel|boot|mach_vm|IOSurface' \
+            | sort -u \
+            > diagnostics/ikernel-interface.txt || true
+
+      - name: Search for guest system
+        run: |
+          find extracted -type f \
+            \( -iname '*.ipsw' -o \
+               -iname '*.dmg' -o \
+               -iname '*.img' -o \
+               -iname '*.apfs' \) \
+            > diagnostics/guest-inventory.txt || true
+
+          if [ -s diagnostics/guest-inventory.txt ]; then
+            echo "Guest candidates found; compatibility is unverified."
+          else
+            echo "No guest filesystem candidates found."
+          fi
+
+      - name: Create boot readiness report
+        run: |
+          {
+            echo "iDroid iKernel report"
+            echo "Architecture: ARM64"
+            echo "Runtime: iKernel"
+            echo "Guest filesystem: needs verification"
+            echo "Actual iOS boot: not performed"
+            echo ""
+            echo "=== iKernel interface ==="
+            cat diagnostics/ikernel-interface.txt
+            echo ""
+            echo "=== Guest inventory ==="
+            cat diagnostics/guest-inventory.txt
+          } > diagnostics/boot-readiness.txt
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-iKernel-Reports
+          path: diagnostics/
+          
