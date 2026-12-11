@@ -12,11 +12,10 @@ permissions:
 
 jobs:
   build:
-    name: Build iDroid 2.0
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup JDK 17
@@ -28,23 +27,27 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK Licenses
+      - name: Accept SDK Licenses
         run: |
           yes | sdkmanager --licenses
 
-      - name: Install Android SDK
+      - name: Install SDK Packages
         run: |
           sdkmanager \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Verify SDK Licenses
+        run: |
+          sdkmanager --licenses
+
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build iDroid APK
+      - name: Build iDroid 2.0
         run: gradle assembleDebug
 
       - name: Upload APK
